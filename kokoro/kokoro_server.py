@@ -2,6 +2,7 @@ import io
 import os
 import re
 import threading
+import time
 import urllib.request
 import wave
 from collections import OrderedDict
@@ -44,6 +45,7 @@ EN_VOICES = {v for v in ALL_VOICES if v[:2] in ("af", "am", "bf", "bm")}
 print(f"Kokoro prêt : {len(FR_VOICES)} voix française, {len(EN_VOICES)} voix anglaises.")
 
 lock = threading.Lock()
+edge_gate = threading.Semaphore(2)
 cache = OrderedDict()
 app = FastAPI()
 
@@ -169,10 +171,25 @@ def tts_route(req: Req):
     if not text:
         return JSONResponse({"error": "Texte vide"}, status_code=400)
     if (req.voice or "").startswith("edge:"):
-        try:
-            return Response(synth_edge(text, req.voice[5:]), media_type="audio/mpeg")
-        except Exception as e:
-            return JSONResponse({"error": f"Edge TTS indisponible (Internet ?) : {e}"}, status_code=500)
+        ekey = ("edge", req.voice, text)
+        if ekey in cache:
+            cache.move_to_end(ekey)
+            return Response(cache[ekey], media_type="audio/mpeg")
+        last = None
+        with edge_gate:
+            for n in range(4):
+                try:
+                    data = synth_edge(text, req.voice[5:])
+                    if data:
+                        cache[ekey] = data
+                        if len(cache) > 400:
+                            cache.popitem(last=False)
+                        return Response(data, media_type="audio/mpeg")
+                except Exception as err:
+                    last = err
+                    print(f"[edge] essai {n + 1}/4 : {err!r} | texte : {text[:60]!r}", flush=True)
+                time.sleep(0.6 * (n + 1))
+        return JSONResponse({"error": f"Edge TTS indisponible : {last!r}"}, status_code=500)
     voice = pick_voice(language, req.voice)
     key = (language, voice, text)
     if key in cache:

@@ -1,17 +1,19 @@
 /**
  * Lecteur Studio — serveur local
- * Sert l'interface et génère l'audio via XTTS-v2 en local avec Kokoro.
+ * Sert l'interface et dirige les requêtes vocales vers Kokoro / Edge TTS (port 8788)
+ * ou XTTS-v2 (port 8789, optionnel). Convertit aussi .doc/.rtf/.odt en .docx.
  *
  * Usage :
- *   export XAI_API_KEY="xai-..."
- *   npm start
+ *   npm start   (ou ./lancer.command pour tout démarrer)
  * Puis ouvrir http://127.0.0.1:8787
  */
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import os from "node:os";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "public");
@@ -114,6 +116,8 @@ function contentType(filePath) {
   if (filePath.endsWith(".css")) return "text/css; charset=utf-8";
   if (filePath.endsWith(".mp3")) return "audio/mpeg";
   if (filePath.endsWith(".svg")) return "image/svg+xml";
+  if (filePath.endsWith(".pdf")) return "application/pdf";
+  if (filePath.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   return "application/octet-stream";
 }
 
@@ -138,6 +142,28 @@ const server = http.createServer(async (req, res) => {
       res.end(result.buffer);
     } catch (e) {
       send(res, 500, { ok: false, error: String(e.message || e) });
+    }
+    return;
+  }
+
+  // Conversion .doc / .rtf / .odt → .docx avec textutil (fourni avec macOS)
+  if (req.method === "POST" && url.pathname === "/api/convert") {
+    const ext = path.extname(url.searchParams.get("name") || "").toLowerCase();
+    if (![".doc", ".rtf", ".odt"].includes(ext)) return send(res, 400, { ok: false, error: "Format non pris en charge." });
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lecteur-"));
+    const src = path.join(dir, randomUUID() + ext), out = path.join(dir, "out.docx");
+    try {
+      fs.writeFileSync(src, Buffer.concat(chunks));
+      await new Promise((ok, ko) => execFile("textutil", ["-convert", "docx", "-output", out, src], { timeout: 60000 }, (e) => (e ? ko(e) : ok())));
+      const data = fs.readFileSync(out);
+      res.writeHead(200, { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Content-Length": data.length });
+      res.end(data);
+    } catch {
+      send(res, 500, { ok: false, error: "Conversion impossible : enregistre le fichier en .docx depuis Word ou Pages." });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
     return;
   }

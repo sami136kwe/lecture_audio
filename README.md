@@ -4,7 +4,8 @@ Application web personnelle et locale qui lit des PDF à voix haute avec des voi
 
 ## Fonctionnalités
 
-- Lecture de PDF (et Word) avec voix naturelles, en français et en anglais
+- Lecture de PDF, Word (.docx, et .doc/.rtf/.odt convertis) et texte, en français et en anglais
+- Mise en page Word conservée ; pages à 2 ou 3 colonnes détectées et lues colonne par colonne (PDF et Word)
 - Analyse de la mise en page des PDF LaTeX : colonnes, en-têtes et pieds de page ignorés, accents et ligatures corrigés, ordre de lecture reconstitué
 - Clic sur un paragraphe pour lire à partir de là, ou sélection d'une zone à lire
 - Modes de langue : français seulement, anglais seulement ou automatique

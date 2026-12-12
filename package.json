@@ -2,7 +2,7 @@
   "name": "lecteur-studio",
   "version": "1.0.0",
   "private": true,
-  "description": "Lecteur PDF → audio avec voix humaines Leo et Ara (xAI)",
+  "description": "Lecteur de documents à voix haute avec voix locales (Kokoro, Edge TTS, XTTS)",
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs"

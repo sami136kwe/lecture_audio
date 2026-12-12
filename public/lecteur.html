@@ -143,12 +143,22 @@
       .fname{max-width:10rem}
     }
     @media (prefers-reduced-motion:reduce){.pbtn{transition:none}}
+    #pasteBtn{display:inline-flex;align-items:center;gap:.4rem;padding:.55rem .9rem;white-space:nowrap}
+    .pastedlg{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:1.2rem;width:min(42rem,calc(100vw - 2rem));box-shadow:0 12px 40px rgba(0,0,0,.25)}
+    .pastedlg::backdrop{background:rgba(0,0,0,.35)}
+    .pastedlg h2{font-family:Literata,Georgia,serif;font-weight:600;font-size:1.3rem;margin:0 0 .4rem}
+    .pastedlg p{color:var(--muted);margin:0 0 .8rem;font-size:.9rem;line-height:1.5}
+    .pastedlg textarea{width:100%;min-height:16rem;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:.7rem;background:var(--bg);color:var(--ink);font:1rem/1.55 Literata,Georgia,serif}
+    .pastedlg textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+    .pastedlg .acts{display:flex;justify-content:flex-end;align-items:center;gap:.5rem;margin-top:.8rem}
+    .pastedlg .acts small{margin-right:auto;color:var(--muted)}
   </style>
 </head>
 <body>
 <header class="bar">
   <div class="brand">Lecteur <span>Studio</span></div>
   <label class="btn primary" tabindex="0" id="openBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M12 4v11M7 9l5-5 5 5"/></svg>Ouvrir<input type="file" id="file" accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.markdown,.text,.rst,.log,.csv,application/pdf,text/*" hidden></label>
+  <button id="pasteBtn" title="Coller un texte à lire (⌘V)"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM8 5H6v15h12V5h-2M9 11h6M9 15h4"/></svg>Coller du texte</button>
   <span class="fname" id="fname"></span>
   <div class="tools" id="tools" hidden>
     <div class="seg" role="group" aria-label="Mode de sélection">
@@ -163,6 +173,15 @@
   <button id="theme" class="ibtn" aria-label="Changer de thème" title="Thème clair / sombre"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
 </header>
 
+<dialog class="pastedlg" id="pasteDlg" aria-labelledby="pasteTtl">
+  <form method="dialog" id="pasteForm">
+    <h2 id="pasteTtl">Coller un texte</h2>
+    <p>Colle ton texte ci-dessous. Il sera mis en page et lu comme un document : surlignage, clic sur un paragraphe, notes et mêmes voix. Les titres Markdown (#) et les listes sont reconnus.</p>
+    <textarea id="pasteTxt" aria-label="Texte à lire" placeholder="Colle ton texte ici (⌘V)…"></textarea>
+    <div class="acts"><small id="pasteCount"></small><button value="cancel" formnovalidate>Annuler</button><button value="ok" class="primary" id="pasteOk">Lire ce texte</button></div>
+  </form>
+</dialog>
+
 <div class="layout">
   <main class="desk" id="desk">
     <div class="empty" id="empty">
@@ -170,7 +189,8 @@
       <p>Glisse ton fichier ici. La mise en page est conservée et les pages à 2 ou 3 colonnes sont lues colonne par colonne. Clique ensuite sur un paragraphe pour l’écouter.</p>
       <div class="chips"><span>PDF</span><span>Word .docx</span><span>.doc · .rtf · .odt</span><span>.txt</span><span>.md</span></div>
       <label class="btn primary" tabindex="0" id="openBtn2">Choisir un fichier<input type="file" id="file2" accept=".pdf,.docx,.doc,.rtf,.odt,.txt,.md,.markdown,.text,.rst,.log,.csv,application/pdf,text/*" hidden></label>
-      <p class="hint"><kbd>Espace</kbd> lecture/pause · <kbd>←</kbd><kbd>→</kbd> phrase précédente/suivante</p>
+      <button id="pasteBtn2">Coller du texte</button>
+      <p class="hint"><kbd>⌘</kbd><kbd>V</kbd> coller un texte · <kbd>Espace</kbd> lecture/pause · <kbd>←</kbd><kbd>→</kbd> phrase précédente/suivante</p>
     </div>
     <div id="pages"></div>
     <div id="stage" aria-hidden="true"></div><div id="docxStyles" hidden></div>
@@ -1497,6 +1517,38 @@ for(const id of ["file","file2"])$(id).onchange=e=>{openFile(e.target.files[0]);
   ["dragenter","dragover"].forEach(t=>window.addEventListener(t,e=>{e.preventDefault();desk.classList.add("drag")}));
   ["dragleave","drop"].forEach(t=>window.addEventListener(t,e=>{e.preventDefault();if(t==="drop"||e.target===document.documentElement)desk.classList.remove("drag")}));
   window.addEventListener("drop",e=>{desk.classList.remove("drag");const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)openFile(f)});
+
+  /* ---------- Texte collé ---------- */
+  let pasteN=0;
+  async function openPastedText(text){
+    text=(text||"").replace(/\r\n?/g,"\n");
+    if(!text.trim()){status("Le texte collé est vide.");return}
+    const md=/^\s{0,3}#{1,6}\s|^\s*[-*+]\s+\S|^\s*```|\*\*\S/m.test(text);
+    pasteN++;
+    const first=text.trim().split("\n")[0].replace(/^[#>*\-+\s]+/,"").slice(0,40).trim();
+    const label="Texte collé"+(first?" – "+first+(first.length>=40?"…":""):(pasteN>1?" "+pasteN:""));
+    await openTextDoc(new File([text],label+(md?".md":".txt"),{type:"text/plain"}));
+    if(S.pages.length)$("fname").textContent=label;
+  }
+  const pdlg=$("pasteDlg"),ptxt=$("pasteTxt");
+  const pcount=()=>{const w=ptxt.value.trim().split(/\s+/).filter(Boolean).length;$("pasteCount").textContent=w?w+" mot"+(w>1?"s":""):"";$("pasteOk").disabled=!w};
+  ptxt.addEventListener("input",pcount);
+  async function showPaste(){
+    stopSpeech();
+    ptxt.value="";pcount();
+    if(pdlg.showModal)pdlg.showModal();else pdlg.setAttribute("open","");
+    ptxt.focus();
+  }
+  pdlg.addEventListener("close",()=>{if(pdlg.returnValue==="ok")openPastedText(ptxt.value);pdlg.returnValue=""});
+  for(const id of ["pasteBtn","pasteBtn2"])$(id).onclick=showPaste;
+  document.addEventListener("paste",e=>{
+    if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.target.isContentEditable||pdlg.open)return;
+    const dt=e.clipboardData;if(!dt)return;
+    const f=dt.files&&dt.files[0];
+    if(f&&/pdf|word|officedocument|text\//.test(f.type)){e.preventDefault();openFile(f);return}
+    const t=dt.getData("text/plain");
+    if(t&&t.trim()){e.preventDefault();openPastedText(t)}
+  });
 
   /* ---------- Navigation ---------- */
   function updateVisible(){

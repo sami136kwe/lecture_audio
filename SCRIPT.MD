@@ -44,7 +44,16 @@ kill $(lsof -ti :8789) 2>/dev/null
 (cd "../human reader/lecteur-studio-xtts/xtts" && XTTS_PORT=8789 ./venv/bin/python xtts_server.py)
 ```
 
-## Lancement en un clic (remplace les 3 terminaux)
+## Lancement en un clic, sans terminal ni IntelliJ
+
+Double-cliquer sur **Lecteur Studio.app** (à la racine du projet ; on peut la glisser dans le Dock).
+Elle démarre Kokoro et l'app en arrière-plan puis ouvre le navigateur.
+Si tout tourne déjà, elle propose « Ouvrir » ou « Tout arrêter ».
+**Arrêter Lecteur Studio.command** arrête aussi tout.
+
+En ligne de commande : `scripts/lecteur.sh start|stop|status` (ajouter `xtts` après `start` pour XTTS).
+
+## Lancement avec un terminal ouvert (ancienne méthode)
 
 ```bash
 ./lancer.command
